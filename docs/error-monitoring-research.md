@@ -139,7 +139,7 @@ Sentry API erlaubt:
 GET /api/0/projects/{org}/{project}/issues/
 ```
 
-Agent kann periodisch (per OpenClaw Cron) neue Issues abfragen und Entwickler per Telegram benachrichtigen wenn:
+Der AI-Agent kann periodisch (per OpenClaw Cron) neue Issues abfragen und Entwickler per Telegram benachrichtigen wenn:
 
 - Ein neuer Fehler-Typ auftaucht
 - Ein Fehler >10x in 1h auftritt
