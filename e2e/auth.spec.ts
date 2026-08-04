@@ -8,12 +8,14 @@ import { ContactListPage } from "./pages/ContactListPage";
 // the shared storageState used by all other test files.
 // ──────────────────────────────────────────────────────────────────────────────
 test.describe("authentication — logout", () => {
-  test("logout via hamburger menu shows login page and clears local data", async () => {
+  test("logout via hamburger menu shows login page and clears local data", async ({ baseURL }) => {
     const supabaseUrl = process.env.VITE_SUPABASE_URL!;
     const supabaseAnonKey = process.env.VITE_SUPABASE_ANON_KEY!;
     const email = process.env.E2E_TEST_EMAIL!;
     const password = process.env.E2E_TEST_PASSWORD!;
-    const baseURL = process.env.E2E_BASE_URL ?? "http://localhost:5173";
+    // Use Playwright's resolved baseURL fixture (honors E2E_BASE_URL / E2E_PORT from
+    // the config) — this test launches its own browser context, so it must not
+    // re-derive the URL independently or it can point at the wrong dev server.
 
     // Sign in to get a fresh session (separate from the shared storageState)
     const supabase = createClient(supabaseUrl, supabaseAnonKey);

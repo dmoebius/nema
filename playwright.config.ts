@@ -17,7 +17,7 @@ export default defineConfig({
   reporter: [["html", { open: "never" }], ["list"]],
 
   use: {
-    baseURL: process.env.E2E_BASE_URL ?? "http://localhost:5173",
+    baseURL: process.env.E2E_BASE_URL ?? `http://localhost:${process.env.E2E_PORT ?? "5173"}`,
     trace: "on-first-retry",
     screenshot: "only-on-failure",
     actionTimeout: 15_000,
@@ -50,11 +50,14 @@ export default defineConfig({
 
   // Serve the pre-built dist via vite preview (local + CI).
   // Run `pnpm build` before running tests locally.
+  // Port is overridable via E2E_PORT (e.g. to avoid a collision with another
+  // dev server on the default 5173). Skipped entirely when E2E_BASE_URL points
+  // at an already-running server.
   webServer: process.env.E2E_BASE_URL
     ? undefined
     : {
-        command: "pnpm preview --port 5173",
-        url: "http://localhost:5173",
+        command: `pnpm preview --port ${process.env.E2E_PORT ?? "5173"}`,
+        url: `http://localhost:${process.env.E2E_PORT ?? "5173"}`,
         reuseExistingServer: !process.env.CI,
         timeout: 30_000,
       },
