@@ -1,6 +1,6 @@
 import { Capacitor } from "@capacitor/core";
 import { Contacts } from "@capacitor-community/contacts";
-import type { PhoneType as CapPhoneType, EmailType as CapEmailType } from "@capacitor-community/contacts";
+import type { PhoneType as CapPhoneType, EmailType as CapEmailType, ContactPayload } from "@capacitor-community/contacts";
 import type { Contact, Phone, Email } from "../types/contact";
 import { v4 as uuidv4 } from "uuid";
 
@@ -47,6 +47,35 @@ function toCapEmailType(type: Email["type"]): CapEmailType {
     other: "other" as CapEmailType,
   };
   return map[type];
+}
+
+/**
+ * Compares the nema-managed fields (name, company, phones, emails) of a device
+ * contact against a nema contact. Foreign device fields (birthday, note, postal
+ * address, photo, …) are intentionally ignored — they are not managed by nema and
+ * must not trigger a write-back. Returns true when the device already reflects
+ * nema's managed data, in which case the destructive delete+recreate can be skipped.
+ */
+function deviceMatchesNema(device: ContactPayload, contact: Contact): boolean {
+  if ((device.name?.given ?? "") !== contact.firstName) return false;
+  if ((device.name?.family ?? "") !== contact.lastName) return false;
+  if ((device.organization?.company ?? "") !== (contact.company ?? "")) return false;
+
+  const devPhones = device.phones ?? [];
+  if (devPhones.length !== contact.phones.length) return false;
+  for (let i = 0; i < contact.phones.length; i++) {
+    if (mapPhoneType(devPhones[i].type) !== contact.phones[i].type) return false;
+    if ((devPhones[i].number ?? "") !== contact.phones[i].number) return false;
+  }
+
+  const devEmails = device.emails ?? [];
+  if (devEmails.length !== contact.emails.length) return false;
+  for (let i = 0; i < contact.emails.length; i++) {
+    if (mapEmailType(devEmails[i].type) !== contact.emails[i].type) return false;
+    if ((devEmails[i].address ?? "") !== contact.emails[i].address) return false;
+  }
+
+  return true;
 }
 
 /**
@@ -99,8 +128,19 @@ export async function syncWithDeviceContacts(nemaContacts: Contact[]): Promise<C
     // Step 1: match by deviceContactId
     const existingByDeviceId = byDeviceId.get(dcId);
     if (existingByDeviceId) {
-      // Write nema data back to device (delete old + create new with same fields)
-      await writeNemaContactToDevice(existingByDeviceId, dcId);
+      const current = updatedContacts.get(existingByDeviceId.id)!;
+      // Push nema's version to the device only when the managed fields actually differ.
+      // createContact mints a NEW id (the plugin cannot update in place), so we persist it
+      // as the new deviceContactId — otherwise the stored id goes stale, the next sync falls
+      // through to name matching, and we get churn (and re-imports on duplicate names).
+      if (!deviceMatchesNema(dc, current)) {
+        const newDeviceId = await writeNemaContactToDevice(current, dcId);
+        updatedContacts.set(current.id, {
+          ...current,
+          deviceContactId: newDeviceId,
+          updatedAt: new Date().toISOString(),
+        });
+      }
       continue;
     }
 
@@ -111,7 +151,7 @@ export async function syncWithDeviceContacts(nemaContacts: Contact[]): Promise<C
     if (nameMatches.length === 1) {
       // Unique name match: link and fill empty nema fields additively
       const nemaContact = updatedContacts.get(nameMatches[0].id)!;
-      const updated: Contact = {
+      const linked: Contact = {
         ...nemaContact,
         deviceContactId: dcId,
         // Additive fill: only set if empty in nema
@@ -134,9 +174,15 @@ export async function syncWithDeviceContacts(nemaContacts: Contact[]): Promise<C
         company: nemaContact.company ?? dc.organization?.company ?? undefined,
         updatedAt: new Date().toISOString(),
       };
-      updatedContacts.set(nemaContact.id, updated);
-      // Also write back nema fields to device
-      await writeNemaContactToDevice(updated, dcId);
+      // Write nema's managed fields back to device only if they differ from what the
+      // device holds (e.g. the additive fill may have just adopted the device values).
+      // Skipping the no-op write keeps deviceContactId stable across syncs.
+      if (deviceMatchesNema(dc, linked)) {
+        updatedContacts.set(nemaContact.id, linked);
+      } else {
+        const newDeviceId = await writeNemaContactToDevice(linked, dcId);
+        updatedContacts.set(nemaContact.id, { ...linked, deviceContactId: newDeviceId });
+      }
     } else if (nameMatches.length > 1) {
       // Duplicate name match: import as new nema contact, no auto-link
       const now = new Date().toISOString();
@@ -171,21 +217,50 @@ export async function syncWithDeviceContacts(nemaContacts: Contact[]): Promise<C
 }
 
 /**
- * Write nema-managed fields back to a device contact.
- * The Capacitor Contacts plugin does not support in-place update — we delete
- * the existing entry and recreate it. Only nema-managed fields are written:
- * firstName, lastName, phones, emails, company.
+ * Write nema-managed fields back to a device contact and return the resulting
+ * device contact id.
+ *
+ * The Capacitor Contacts plugin has no in-place update (by design — see upstream
+ * RFC capacitor-community/contacts#86), so we delete + recreate. createContact
+ * mints a NEW id, which the caller must persist as the new deviceContactId.
+ *
+ * nema manages only name, phones, emails and company. All other device fields
+ * (extended name parts, birthday, note, urls, postal addresses, photo) are read
+ * back from the existing entry beforehand and re-applied, so the recreate does not
+ * silently drop data the user maintains on the device.
  */
-async function writeNemaContactToDevice(contact: Contact, deviceContactId: string): Promise<void> {
+async function writeNemaContactToDevice(contact: Contact, deviceContactId: string): Promise<string> {
+  // Read foreign (non-managed) fields before deleting so we can preserve them.
+  let preserved: ContactPayload | undefined;
+  try {
+    const { contact: existing } = await Contacts.getContact({
+      contactId: deviceContactId,
+      projection: { name: true, birthday: true, note: true, urls: true, postalAddresses: true, image: true },
+    });
+    preserved = existing;
+  } catch {
+    // Entry may already be gone (e.g. deleted on the device) — recreate without preserved data.
+  }
+
   // Delete the old device contact entry first
   await Contacts.deleteContact({ contactId: deviceContactId });
 
-  // Recreate with nema-managed fields only
-  await Contacts.createContact({
+  // BirthdayPayload allows partial/null fields; BirthdayInput requires day + month.
+  const preservedBirthday =
+    preserved?.birthday && preserved.birthday.day != null && preserved.birthday.month != null
+      ? { day: preserved.birthday.day, month: preserved.birthday.month, year: preserved.birthday.year ?? undefined }
+      : undefined;
+
+  // Recreate with nema-managed fields + preserved non-managed device fields
+  const { contactId: newDeviceId } = await Contacts.createContact({
     contact: {
       name: {
         given: contact.firstName,
         family: contact.lastName,
+        // Preserve extended name parts nema does not manage
+        middle: preserved?.name?.middle ?? null,
+        prefix: preserved?.name?.prefix ?? null,
+        suffix: preserved?.name?.suffix ?? null,
       },
       phones: contact.phones.map((p) => ({
         type: toCapPhoneType(p.type),
@@ -198,6 +273,24 @@ async function writeNemaContactToDevice(contact: Contact, deviceContactId: strin
         isPrimary: false,
       })),
       organization: contact.company ? { company: contact.company, jobTitle: null, department: null } : undefined,
+      // Preserved non-managed fields
+      birthday: preservedBirthday,
+      note: preserved?.note ?? undefined,
+      urls: preserved?.urls?.filter((u): u is string => u != null),
+      postalAddresses: preserved?.postalAddresses?.map((a) => ({
+        type: a.type,
+        label: a.label,
+        isPrimary: a.isPrimary ?? undefined,
+        street: a.street,
+        neighborhood: a.neighborhood,
+        city: a.city,
+        region: a.region,
+        postcode: a.postcode,
+        country: a.country,
+      })),
+      image: preserved?.image?.base64String ? { base64String: preserved.image.base64String } : undefined,
     },
   });
+
+  return newDeviceId;
 }

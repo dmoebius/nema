@@ -11,11 +11,22 @@ vi.mock("@capacitor/core", () => ({
 vi.mock("@capacitor-community/contacts", () => ({
   Contacts: {
     getContacts: vi.fn(),
+    getContact: vi.fn(),
     createContact: vi.fn(),
     deleteContact: vi.fn(),
   },
   PhoneType: {
     Mobile: "mobile",
+    Home: "home",
+    Work: "work",
+    Other: "other",
+  },
+  EmailType: {
+    Home: "home",
+    Work: "work",
+    Other: "other",
+  },
+  PostalAddressType: {
     Home: "home",
     Work: "work",
     Other: "other",
@@ -64,6 +75,8 @@ describe("syncWithDeviceContacts", () => {
     vi.clearAllMocks();
     mockContacts.createContact.mockResolvedValue({ contactId: "device-new" });
     mockContacts.deleteContact.mockResolvedValue(undefined);
+    // Default: no foreign fields to preserve (tests that care override this)
+    mockContacts.getContact.mockResolvedValue({ contact: makeDeviceContact() });
   });
 
   it("returns contacts unchanged when not on native platform", async () => {
@@ -83,20 +96,115 @@ describe("syncWithDeviceContacts", () => {
     expect(result[0].deviceContactId).toBeUndefined();
   });
 
-  it("matches by deviceContactId and writes nema fields to device", async () => {
+  it("does NOT rewrite the device contact when managed fields already match", async () => {
     mockCapacitor.isNativePlatform.mockReturnValue(true);
     const nemaContact = makeNemaContact({ deviceContactId: "device-1" });
     mockContacts.getContacts.mockResolvedValue({
-      contacts: [makeDeviceContact()],
+      contacts: [makeDeviceContact()], // same name, no phones/emails — matches nema
     });
 
     const result = await syncWithDeviceContacts([nemaContact]);
 
-    // No update to nema data — already linked
+    // No destructive write, link stays stable
     expect(result[0].deviceContactId).toBe("device-1");
-    // Writes to device: delete + recreate
+    expect(mockContacts.deleteContact).not.toHaveBeenCalled();
+    expect(mockContacts.createContact).not.toHaveBeenCalled();
+  });
+
+  it("rewrites device and adopts the NEW device id when managed fields differ", async () => {
+    mockCapacitor.isNativePlatform.mockReturnValue(true);
+    const nemaContact = makeNemaContact({
+      deviceContactId: "device-1",
+      phones: [{ id: "p1", type: "mobile", number: "+49 111" }],
+    });
+    mockContacts.getContacts.mockResolvedValue({
+      contacts: [makeDeviceContact()], // device has no phones → differs from nema
+    });
+
+    const result = await syncWithDeviceContacts([nemaContact]);
+
+    // delete old + create new, and the new id is persisted (fixes stale-link churn)
     expect(mockContacts.deleteContact).toHaveBeenCalledWith({ contactId: "device-1" });
     expect(mockContacts.createContact).toHaveBeenCalledOnce();
+    expect(result[0].deviceContactId).toBe("device-new");
+  });
+
+  it("is idempotent: a second sync after a write-back does not churn the device id", async () => {
+    mockCapacitor.isNativePlatform.mockReturnValue(true);
+    const nemaContact = makeNemaContact({
+      deviceContactId: "device-1",
+      phones: [{ id: "p1", type: "mobile", number: "+49 111" }],
+    });
+
+    // First sync: device (device-1) has no phones → differ → write → new id "device-new"
+    mockContacts.getContacts.mockResolvedValueOnce({ contacts: [makeDeviceContact()] });
+    const afterFirst = await syncWithDeviceContacts([nemaContact]);
+    expect(afterFirst[0].deviceContactId).toBe("device-new");
+    expect(mockContacts.createContact).toHaveBeenCalledTimes(1);
+
+    // Device now reflects nema's data under the new id
+    mockContacts.getContacts.mockResolvedValueOnce({
+      contacts: [
+        makeDeviceContact({
+          contactId: "device-new",
+          phones: [{ type: PhoneType.Mobile, number: "+49 111", isPrimary: false, label: null }],
+        }),
+      ],
+    });
+
+    // Second sync: managed fields match → no further delete/create, id stays stable
+    const afterSecond = await syncWithDeviceContacts(afterFirst);
+    expect(afterSecond).toHaveLength(1);
+    expect(afterSecond[0].deviceContactId).toBe("device-new");
+    expect(mockContacts.createContact).toHaveBeenCalledTimes(1); // still 1, no churn
+    expect(mockContacts.deleteContact).toHaveBeenCalledTimes(1);
+  });
+
+  it("preserves non-managed device fields (name parts, birthday, note, address, photo) on write-back", async () => {
+    mockCapacitor.isNativePlatform.mockReturnValue(true);
+    const nemaContact = makeNemaContact({
+      deviceContactId: "device-1",
+      phones: [{ id: "p1", type: "mobile", number: "+49 111" }], // differs → forces write
+    });
+    mockContacts.getContacts.mockResolvedValue({ contacts: [makeDeviceContact()] });
+
+    // Full device entry read back before delete — holds fields nema does not manage
+    mockContacts.getContact.mockResolvedValue({
+      contact: {
+        contactId: "device-1",
+        name: { given: "Max", family: "Mustermann", middle: "Peter", display: null, prefix: null, suffix: null },
+        birthday: { day: 15, month: 6, year: 1990 },
+        note: "Wichtige Notiz",
+        urls: ["https://example.com", null],
+        postalAddresses: [
+          {
+            type: "home",
+            label: null,
+            isPrimary: false,
+            street: "Domstr. 1",
+            neighborhood: null,
+            city: "Köln",
+            region: null,
+            postcode: "50667",
+            country: "DE",
+          },
+        ],
+        image: { base64String: "BASE64DATA" },
+      } as unknown as ContactPayload,
+    });
+
+    await syncWithDeviceContacts([nemaContact]);
+
+    const created = mockContacts.createContact.mock.calls[0][0].contact;
+    // Managed field still written
+    expect(created.phones?.[0].number).toBe("+49 111");
+    // Foreign fields preserved
+    expect(created.name?.middle).toBe("Peter");
+    expect(created.birthday).toEqual({ day: 15, month: 6, year: 1990 });
+    expect(created.note).toBe("Wichtige Notiz");
+    expect(created.urls).toEqual(["https://example.com"]); // nulls filtered out
+    expect(created.postalAddresses?.[0].city).toBe("Köln");
+    expect(created.image?.base64String).toBe("BASE64DATA");
   });
 
   it("matches by name (unique) and sets deviceContactId, fills empty fields additively", async () => {
