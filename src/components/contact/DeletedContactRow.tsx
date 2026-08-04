@@ -57,12 +57,22 @@ export function DeletedContactRow({ contact, onRestore, onPermanentDelete }: Del
       </Box>
       <Box sx={{ display: "flex", gap: 0.5, flexShrink: 0 }}>
         <Tooltip title="Wiederherstellen">
-          <IconButton size="small" color="primary" aria-label={`Kontakt wiederherstellen: ${fullName}`} onClick={onRestore}>
+          <IconButton
+            size="small"
+            color="primary"
+            aria-label={`Kontakt wiederherstellen: ${fullName}`}
+            onClick={onRestore}
+          >
             <RestoreFromTrashIcon fontSize="small" />
           </IconButton>
         </Tooltip>
         <Tooltip title="Endgültig löschen">
-          <IconButton size="small" color="error" aria-label={`Kontakt endgültig löschen: ${fullName}`} onClick={onPermanentDelete}>
+          <IconButton
+            size="small"
+            color="error"
+            aria-label={`Kontakt endgültig löschen: ${fullName}`}
+            onClick={onPermanentDelete}
+          >
             <DeleteForeverIcon fontSize="small" />
           </IconButton>
         </Tooltip>

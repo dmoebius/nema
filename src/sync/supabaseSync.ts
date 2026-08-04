@@ -3,7 +3,15 @@ import { supabase } from "../lib/supabase";
 import type { Contact } from "../types/contact";
 import { mergeContacts, toTimestamped } from "./merge";
 import type { TimestampedContact } from "./merge";
-import { getAllContacts, getContact, saveContact, deleteContact, getSyncBase, setSyncBase, deleteSyncBase } from "../db";
+import {
+  getAllContacts,
+  getContact,
+  saveContact,
+  deleteContact,
+  getSyncBase,
+  setSyncBase,
+  deleteSyncBase,
+} from "../db";
 
 // Maps Supabase row (snake_case) to local Contact (camelCase)
 function rowToContact(row: Record<string, unknown>): TimestampedContact {
@@ -73,10 +81,7 @@ export async function pushContact(contact: TimestampedContact, userId: string): 
 // and any subsequent late-arriving creation event could overwrite the soft-delete.
 export async function removeContactFromSupabase(id: string, updatedAt?: string): Promise<void> {
   const now = updatedAt ?? new Date().toISOString();
-  const { error } = await supabase
-    .from("contacts")
-    .update({ deleted_at: now, updated_at: now })
-    .eq("id", id);
+  const { error } = await supabase.from("contacts").update({ deleted_at: now, updated_at: now }).eq("id", id);
   if (error) throw new Error(error.message);
 }
 

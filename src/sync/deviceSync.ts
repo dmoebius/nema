@@ -1,6 +1,10 @@
 import { Capacitor } from "@capacitor/core";
 import { Contacts } from "@capacitor-community/contacts";
-import type { PhoneType as CapPhoneType, EmailType as CapEmailType, ContactPayload } from "@capacitor-community/contacts";
+import type {
+  PhoneType as CapPhoneType,
+  EmailType as CapEmailType,
+  ContactPayload,
+} from "@capacitor-community/contacts";
 import type { Contact, Phone, Email } from "../types/contact";
 import { v4 as uuidv4 } from "uuid";
 

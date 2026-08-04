@@ -94,7 +94,9 @@ export const ContactEditPage: React.FC = () => {
   const isMounted = useRef(true);
   useEffect(() => {
     isMounted.current = true;
-    return () => { isMounted.current = false; };
+    return () => {
+      isMounted.current = false;
+    };
   }, []);
   // Stable action selectors — Zustand actions are stable references that never change,
   // so selecting them individually avoids re-renders when contacts/tags data changes.
