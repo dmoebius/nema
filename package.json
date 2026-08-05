@@ -15,8 +15,7 @@
     "test:e2e": "playwright test",
     "test:e2e:ui": "playwright test --ui",
     "test:e2e:ci": "playwright test",
-    "test:e2e:openclaw": "PLAYWRIGHT_BROWSERS_PATH=/home/node/.cache/ms-playwright LD_LIBRARY_PATH=/home/node/.local/pw-syslibs/usr/lib/x86_64-linux-gnu:/home/node/.local/pw-syslibs/lib/x86_64-linux-gnu:/home/node/.local/pw-syslibs/usr/lib FONTCONFIG_FILE=/home/node/.local/pw-syslibs/fonts.conf E2E_PORT=5273 playwright test",
-    "playwright:install": "playwright install --with-deps chromium",
+    "playwright:install": "playwright install chromium",
     "build:android": "npx cap sync android"
   },
   "dependencies": {

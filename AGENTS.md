@@ -74,7 +74,7 @@ Verfügbare Skills:
 
 ## E2E Tests (Playwright)
 
-- **Lokal vor jedem Commit ausführen:** `pnpm test:e2e:openclaw` — setzt automatisch `PLAYWRIGHT_BROWSERS_PATH` und `LD_LIBRARY_PATH` für die OpenClaw-Sandbox. NIEMALS `pnpm test:e2e` direkt verwenden — Chromium startet ohne die gesetzten Pfade nicht.
+- **Lokal vor jedem Commit ausführen:** `pnpm test:e2e`. Das OpenClaw-Container-Image (`…-browser`-Variante) bringt Chromium samt System-Libs und Fonts mit; die früher nötigen `PLAYWRIGHT_BROWSERS_PATH`/`LD_LIBRARY_PATH`/`FONTCONFIG_FILE`-Workarounds entfallen. Läuft parallel ein anderer Dev-Server auf dem Default-Port 5173, per `E2E_PORT` ausweichen (z.B. `E2E_PORT=5273 pnpm test:e2e`).
 - **Page Objects** — immer! Alle UI-Elemente und Interaktionen in Page Object Classes kapseln (`e2e/pages/`). Nie direkt Locatoren im Test-Code verwenden.
 - **Keine individuellen Timeouts** bei `expect()`/`waitFor()` — immer den konfigurierten Default-Timeout von Playwright verwenden. Ausnahmen nur wenn fachlich begründet und kommentiert.
 - Test-Beschreibungen (`describe`, `test`) immer auf Englisch.
