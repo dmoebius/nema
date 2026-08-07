@@ -46,13 +46,17 @@ NeMa (von **Ne**twork**Ma**rketing) ist ein lightweight CRM / Kontaktmanagement-
 Build läuft in GitHub Actions, Deploy via Wrangler nach Cloudflare Pages.
 Supabase URL/Key kommen aus GitHub Secrets (nie im Code hardcoden).
 
+**Workflow:** Feature-Branches werden **immer per Pull Request gegen `dev`** gemerged (nicht direkt gegen `main`). Squash-Merge, Branch danach löschen. `main` wird nur über PRs von `dev` aktualisiert (Release).
+
+**Supabase-Migrationen** (`supabase/migrations/*.sql`) werden **nicht** automatisch durch CI ausgeführt — der Deploy-Workflow migriert die DB nicht. Migrationen müssen **manuell** angewandt werden (`supabase db push` oder SQL in der Supabase Console), und zwar **pro Environment separat** (dev-DB und prod-DB sind getrennte Projekte).
+
 ## Wichtige Konventionen
 
 - Die Anwendungssprache ist Deutsch. I18n wird vorerst nicht implementiert.
 - Die Implementationssprache ist Englisch. Alle Kommentare und Variablenbezeichnungen sind in Englisch. Dokumentation wie README.md und dieses Dokument sind aber in Deutsch.
 - Tag-Filterung: UND-Verknüpfung (alle gewählten Tags müssen vorhanden sein)
 - Suche: Volltext über Name, Firma, Telefon, E-Mail, Tags
-- **Dependencies exakt pinnen** — in `package.json` keine Range-Präfixe (`^`, `~`), immer exakte Versionen, wegen reproduzierbarer Builds. Neue Dependencies mit `pnpm add -E <pkg>` (`--save-exact`) hinzufügen.
+- **Dependencies exakt pinnen** — in `package.json` keine Range-Präfixe (`^`, `~`), immer exakte Versionen, wegen reproduzierbarer Builds. `saveExact: true` ist in `pnpm-workspace.yaml` gesetzt, d.h. `pnpm add <pkg>` pinnt bereits exakt (kein `-E` nötig).
 
 ## Repo-eigene Skills
 
