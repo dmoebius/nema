@@ -2,3 +2,6 @@
 # Don't fail script runs when node_modules is slightly out of sync with the
 # lockfile — warn instead of erroring/auto-reinstalling.
 verifyDepsBeforeRun: warn
+# Save exact versions (no ^/~ range prefix) on `pnpm add`, matching the
+# "Dependencies exakt pinnen" convention in AGENTS.md (npm's save-exact=true).
+saveExact: true
