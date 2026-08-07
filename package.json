@@ -38,7 +38,7 @@
   "devDependencies": {
     "@capacitor/cli": "8.3.0",
     "@eslint/js": "9.39.4",
-    "@playwright/test": "1.59.1",
+    "@playwright/test": "1.61.1",
     "@serwist/vite": "9.5.7",
     "@serwist/window": "9.5.7",
     "@testing-library/jest-dom": "6.9.1",
