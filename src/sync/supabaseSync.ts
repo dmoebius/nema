@@ -152,14 +152,39 @@ export async function syncAll(userId: string): Promise<void> {
   }
 }
 
+const CONTACTS_CHANNEL = "contacts-changes";
+
+// Remove any existing realtime channel for the contacts topic. Supabase keeps
+// channels by topic, so re-subscribing (React StrictMode double-invoke, a user
+// change, HMR) would otherwise call `.on()` on an already-subscribed channel and
+// throw "cannot add postgres_changes callbacks ... after subscribe()".
+function removeContactsChannel(): void {
+  const topic = `realtime:${CONTACTS_CHANNEL}`;
+  for (const ch of supabase.getChannels()) {
+    if (ch.topic === topic) {
+      supabase.removeChannel(ch);
+    }
+  }
+}
+
+// Tear down a contacts realtime channel. Uses removeChannel (not just
+// unsubscribe) so the channel is dropped from the client registry and a later
+// subscribe starts from a clean slate.
+export function unsubscribeFromChanges(channel: RealtimeChannel): void {
+  supabase.removeChannel(channel);
+}
+
 // Subscribe to realtime changes for the current user
 export function subscribeToChanges(
   userId: string,
   onUpdate: (contact: TimestampedContact) => void,
   onDelete: (id: string) => void,
 ): RealtimeChannel {
+  // Drop any stale channel first so a re-subscribe never adds callbacks to an
+  // already-subscribed channel.
+  removeContactsChannel();
   return supabase
-    .channel("contacts-changes")
+    .channel(CONTACTS_CHANNEL)
     .on(
       "postgres_changes",
       {

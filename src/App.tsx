@@ -13,7 +13,7 @@ import { ResetPasswordPage } from "./components/auth/ResetPasswordPage";
 import { useAuthStore } from "./store/auth";
 import { useSyncStore } from "./store/sync";
 import { useContactsStore } from "./store/contacts";
-import { subscribeToChanges } from "./sync/supabaseSync";
+import { subscribeToChanges, unsubscribeFromChanges } from "./sync/supabaseSync";
 import { InstallPrompt } from "./components/pwa/InstallPrompt";
 import { ErrorSnackbar } from "./components/feedback/ErrorSnackbar";
 import { useContactsPermission } from "./hooks/useContactsPermission";
@@ -56,12 +56,21 @@ const App: React.FC = () => {
   useEffect(() => {
     if (!user) return;
 
+    // Guards against React StrictMode's double effect invocation: the first
+    // (async) initialize must not subscribe after its cleanup already ran, or we
+    // end up with two channels on the same topic → "cannot add postgres_changes
+    // callbacks ... after subscribe()".
+    let cancelled = false;
+
     const initialize = async () => {
       // Load from local IndexedDB immediately (fast, offline-capable)
       await loadContacts();
 
       // Sync with Supabase — loadContacts is called internally after sync completes
       await sync(user.id);
+
+      // Bail out if this effect was already cleaned up while we were awaiting
+      if (cancelled) return;
 
       // Subscribe to realtime changes only after initial load + sync
       channelRef.current = subscribeToChanges(
@@ -74,8 +83,11 @@ const App: React.FC = () => {
     initialize();
 
     return () => {
-      channelRef.current?.unsubscribe();
-      channelRef.current = null;
+      cancelled = true;
+      if (channelRef.current) {
+        unsubscribeFromChanges(channelRef.current);
+        channelRef.current = null;
+      }
     };
     // loadContacts and sync are stable Zustand references — omitted intentionally
     // eslint-disable-next-line react-hooks/exhaustive-deps
