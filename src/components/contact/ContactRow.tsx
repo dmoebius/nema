@@ -28,6 +28,9 @@ export function ContactRow({ contact, onClick }: ContactRowProps) {
         </Avatar>
       </ListItemAvatar>
       <ListItemText
+        // Render the secondary slot as a <div> (not the default <p>) so the
+        // Chip <div>s below are valid descendants and don't trigger a hydration error.
+        slotProps={{ secondary: { component: "div" } }}
         primary={
           <Typography variant="body1" fontWeight={500} color="text.primary">
             {contact.lastName}
@@ -36,19 +39,19 @@ export function ContactRow({ contact, onClick }: ContactRowProps) {
           </Typography>
         }
         secondary={
-          <Box component="span">
+          <Box>
             {contact.company && (
-              <Typography variant="body2" color="text.secondary" component="span" display="block">
+              <Typography variant="body2" color="text.secondary" display="block">
                 {contact.company}
               </Typography>
             )}
             {contact.phones[0] && (
-              <Typography variant="body2" color="text.secondary" component="span" display="block">
+              <Typography variant="body2" color="text.secondary" display="block">
                 {contact.phones[0].number}
               </Typography>
             )}
             {contact.tags.length > 0 && (
-              <Stack direction="row" gap={0.5} flexWrap="wrap" sx={{ mt: 0.5 }} component="span">
+              <Stack direction="row" gap={0.5} flexWrap="wrap" sx={{ mt: 0.5 }}>
                 {contact.tags.map((tag) => (
                   <Chip
                     key={tag}
