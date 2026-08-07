@@ -1,6 +1,16 @@
 import { useState } from "react";
-import { Box, TextField, InputAdornment, Typography, Chip, Stack, Paper } from "@mui/material";
+import {
+  Box,
+  TextField,
+  InputAdornment,
+  IconButton,
+  Typography,
+  Chip,
+  Stack,
+  Paper,
+} from "@mui/material";
 import SearchIcon from "@mui/icons-material/Search";
+import ClearIcon from "@mui/icons-material/Clear";
 import VisibilityOffIcon from "@mui/icons-material/VisibilityOff";
 
 interface ContactFilterBarProps {
@@ -50,6 +60,18 @@ export function ContactFilterBar({
                 <SearchIcon sx={{ color: "primary.light", fontSize: "1.1rem" }} />
               </InputAdornment>
             ),
+            endAdornment: searchQuery ? (
+              <InputAdornment position="end">
+                <IconButton
+                  size="small"
+                  aria-label="Suche löschen"
+                  onClick={() => onSearchChange("")}
+                  edge="end"
+                >
+                  <ClearIcon sx={{ fontSize: "1.1rem" }} />
+                </IconButton>
+              </InputAdornment>
+            ) : null,
           }}
           sx={{
             mb: allTags.length > 0 ? 1 : 0,

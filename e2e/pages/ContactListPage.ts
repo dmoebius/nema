@@ -7,6 +7,11 @@ export class ContactListPage {
   readonly emptyState: Locator;
   readonly showDeletedChip: Locator;
   readonly emptyDeletedState: Locator;
+  readonly emptyFilteredState: Locator;
+  readonly searchInput: Locator;
+  readonly searchClearButton: Locator;
+  readonly showAllActiveLink: Locator;
+  readonly clearFiltersLink: Locator;
 
   constructor(page: Page) {
     this.page = page;
@@ -15,6 +20,11 @@ export class ContactListPage {
     this.emptyState = page.getByText("Noch keine Kontakte?");
     this.showDeletedChip = page.getByRole("button", { name: "Ausgeblendete" });
     this.emptyDeletedState = page.getByText("Keine ausgeblendeten Kontakte");
+    this.emptyFilteredState = page.getByText("Keine Kontakte gefunden");
+    this.searchInput = page.getByPlaceholder("Suchen…");
+    this.searchClearButton = page.getByRole("button", { name: "Suche löschen" });
+    this.showAllActiveLink = page.getByRole("button", { name: "Alle aktiven Kontakte anzeigen" });
+    this.clearFiltersLink = page.getByRole("button", { name: "Alle Filter löschen" });
   }
 
   async goto() {
@@ -58,6 +68,32 @@ export class ContactListPage {
   async toggleShowDeleted() {
     await this.showDeletedChip.waitFor({ state: "visible" });
     await this.showDeletedChip.click();
+  }
+
+  async search(query: string) {
+    await this.searchInput.fill(query);
+  }
+
+  /**
+   * Permanently delete every contact currently in the deleted view until it is
+   * empty. Used to establish a deterministic "no hidden contacts" state despite
+   * leftover soft-deleted contacts from other specs sharing the Supabase DB.
+   * Assumes the deleted view is already open.
+   */
+  async emptyDeletedView() {
+    // Safety bound to avoid an infinite loop if a delete never settles.
+    for (let i = 0; i < 100; i++) {
+      await this.waitForSyncSettled();
+      if (await this.emptyDeletedState.isVisible()) return;
+      const deleteBtn = this.permanentDeleteButtonByLabel();
+      if ((await deleteBtn.count()) === 0) {
+        await this.emptyDeletedState.waitFor({ state: "visible" });
+        return;
+      }
+      await deleteBtn.click();
+      await this.page.waitForTimeout(300);
+    }
+    throw new Error("emptyDeletedView: deleted view still not empty after 100 iterations");
   }
 
   restoreButton(fullName: string): Locator {

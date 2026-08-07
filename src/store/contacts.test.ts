@@ -223,6 +223,25 @@ describe("useContactsStore — soft-delete, restore, permanentlyDelete", () => {
     expect(Contacts.deleteContact).not.toHaveBeenCalled();
   });
 
+  // ── resetFilters ─────────────────────────────────────────────────────────────
+
+  it("resetFilters clears the search query and deselects all tags", () => {
+    useContactsStore.setState({ searchQuery: "Anna", selectedTags: ["VIP", "Lead"] });
+
+    useContactsStore.getState().resetFilters();
+
+    expect(useContactsStore.getState().searchQuery).toBe("");
+    expect(useContactsStore.getState().selectedTags).toEqual([]);
+  });
+
+  it("resetFilters does not touch the showDeleted flag", () => {
+    useContactsStore.setState({ searchQuery: "x", selectedTags: ["VIP"], showDeleted: true });
+
+    useContactsStore.getState().resetFilters();
+
+    expect(useContactsStore.getState().showDeleted).toBe(true);
+  });
+
   // ── setShowDeleted ──────────────────────────────────────────────────────────
 
   it("setShowDeleted toggles the showDeleted flag", () => {

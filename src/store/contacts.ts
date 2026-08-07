@@ -35,6 +35,7 @@ interface ContactsState {
   setSearchQuery: (query: string) => void;
   setSelectedTags: (tags: string[]) => void;
   toggleTag: (tag: string) => void;
+  resetFilters: () => void;
   setShowDeleted: (v: boolean) => void;
 
   clearError: () => void;
@@ -183,6 +184,9 @@ export const useContactsStore = create<ContactsState>((set, get) => ({
       set({ selectedTags: [...current, tag] });
     }
   },
+
+  // Clear all active-view filters: empty the search query and deselect all tags
+  resetFilters: () => set({ searchQuery: "", selectedTags: [] }),
 
   clearError: () => set({ hasError: false }),
 

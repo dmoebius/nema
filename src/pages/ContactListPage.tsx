@@ -1,6 +1,6 @@
 import React, { useMemo } from "react";
 import { useNavigate } from "react-router-dom";
-import { Box, List, Fab, Typography, CircularProgress } from "@mui/material";
+import { Box, List, Fab, Typography, CircularProgress, Link } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
 import PersonIcon from "@mui/icons-material/Person";
 import { useContactsStore } from "../store/contacts";
@@ -20,6 +20,7 @@ export function ContactListPage() {
     setSearchQuery,
     selectedTags,
     toggleTag,
+    resetFilters,
     showDeleted,
     setShowDeleted,
     restoreContact,
@@ -93,6 +94,32 @@ export function ContactListPage() {
               <Typography variant="body2" color="text.disabled" sx={{ mt: 1 }}>
                 Tippe auf + um den ersten Kontakt anzulegen
               </Typography>
+            )}
+            {showDeleted && (
+              <Box sx={{ mt: 1 }}>
+                <Link
+                  component="button"
+                  variant="body2"
+                  underline="hover"
+                  onClick={() => setShowDeleted(false)}
+                  sx={{ fontWeight: 600 }}
+                >
+                  Alle aktiven Kontakte anzeigen
+                </Link>
+              </Box>
+            )}
+            {!showDeleted && (searchQuery || selectedTags.length > 0) && (
+              <Box sx={{ mt: 1 }}>
+                <Link
+                  component="button"
+                  variant="body2"
+                  underline="hover"
+                  onClick={() => resetFilters()}
+                  sx={{ fontWeight: 600 }}
+                >
+                  Alle Filter löschen
+                </Link>
+              </Box>
             )}
           </Box>
         ) : (
