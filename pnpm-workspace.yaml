@@ -1,0 +1,4 @@
+# pnpm settings pinned in-repo for reproducible builds across environments/CI.
+# Don't fail script runs when node_modules is slightly out of sync with the
+# lockfile — warn instead of erroring/auto-reinstalling.
+verifyDepsBeforeRun: warn

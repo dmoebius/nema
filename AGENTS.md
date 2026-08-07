@@ -52,6 +52,7 @@ Supabase URL/Key kommen aus GitHub Secrets (nie im Code hardcoden).
 - Die Implementationssprache ist Englisch. Alle Kommentare und Variablenbezeichnungen sind in Englisch. Dokumentation wie README.md und dieses Dokument sind aber in Deutsch.
 - Tag-Filterung: UND-Verknüpfung (alle gewählten Tags müssen vorhanden sein)
 - Suche: Volltext über Name, Firma, Telefon, E-Mail, Tags
+- **Dependencies exakt pinnen** — in `package.json` keine Range-Präfixe (`^`, `~`), immer exakte Versionen, wegen reproduzierbarer Builds. Neue Dependencies mit `pnpm add -E <pkg>` (`--save-exact`) hinzufügen.
 
 ## Repo-eigene Skills
 
