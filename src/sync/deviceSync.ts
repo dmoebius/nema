@@ -137,13 +137,11 @@ export async function syncWithDeviceContacts(nemaContacts: Contact[]): Promise<C
       // createContact mints a NEW id (the plugin cannot update in place), so we persist it
       // as the new deviceContactId — otherwise the stored id goes stale, the next sync falls
       // through to name matching, and we get churn (and re-imports on duplicate names).
+      // deviceContactId is local-only (not synced via Supabase, see #16), so updatedAt is
+      // deliberately NOT bumped here: no synced field changed, nothing needs to be pushed.
       if (!deviceMatchesNema(dc, current)) {
         const newDeviceId = await writeNemaContactToDevice(current, dcId);
-        updatedContacts.set(current.id, {
-          ...current,
-          deviceContactId: newDeviceId,
-          updatedAt: new Date().toISOString(),
-        });
+        updatedContacts.set(current.id, { ...current, deviceContactId: newDeviceId });
       }
       continue;
     }

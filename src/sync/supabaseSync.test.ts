@@ -5,6 +5,7 @@ import { toTimestamped } from "./merge";
 // Mock IndexedDB helpers
 vi.mock("../db", () => ({
   getAllContacts: vi.fn(),
+  getContact: vi.fn(),
   getActiveContacts: vi.fn(),
   saveContact: vi.fn(),
   deleteContact: vi.fn(),
@@ -149,6 +150,89 @@ describe("syncAll", () => {
 
     // Must NOT overwrite IDB with the remote active version
     expect(db.saveContact).not.toHaveBeenCalled();
+  });
+});
+
+// deviceContactId is a per-device address-book id and must stay local (issue #16)
+describe("deviceContactId is local-only", () => {
+  const makeRow = (overrides: Record<string, unknown> = {}) => ({
+    id: "contact-1",
+    first_name: "Max",
+    last_name: "Mustermann",
+    phones: [],
+    emails: [],
+    addresses: [],
+    tags: [],
+    field_timestamps: {},
+    created_at: "2024-01-01T00:00:00Z",
+    updated_at: "2024-01-01T00:00:00Z",
+    ...overrides,
+  });
+
+  it("does not push deviceContactId to Supabase", async () => {
+    const local = makeContact({ id: "local-1", deviceContactId: "device-A" });
+    const chain = makeSupabaseChain([]);
+    vi.mocked(supabase.from).mockReturnValue(chain as never);
+    vi.mocked(db.getAllContacts).mockResolvedValue([local]);
+
+    await syncAll(userId);
+
+    const row = chain.upsert.mock.calls[0][0] as Record<string, unknown>;
+    expect(row).not.toHaveProperty("device_contact_id");
+    expect(row.field_timestamps).not.toHaveProperty("deviceContactId");
+    expect(db.setSyncBase).toHaveBeenCalledWith(expect.not.objectContaining({ deviceContactId: "device-A" }));
+  });
+
+  it("ignores a device_contact_id coming from Supabase for remote-only contacts", async () => {
+    vi.mocked(supabase.from).mockReturnValue(
+      makeSupabaseChain([makeRow({ device_contact_id: "foreign-device-id" })]) as never,
+    );
+    vi.mocked(db.getAllContacts).mockResolvedValue([]);
+
+    await syncAll(userId);
+
+    const saved = vi.mocked(db.saveContact).mock.calls[0][0];
+    expect(saved.deviceContactId).toBeUndefined();
+  });
+
+  it("keeps the local deviceContactId when merging with a newer remote version", async () => {
+    const local = makeContact({ deviceContactId: "device-A", updatedAt: "2024-01-02T00:00:00Z" });
+    const remoteRow = makeRow({
+      first_name: "Moritz",
+      updated_at: "2024-01-03T00:00:00Z",
+      field_timestamps: { firstName: "2024-01-03T00:00:00Z", deviceContactId: "2024-01-03T00:00:00Z" },
+    });
+    const chain = makeSupabaseChain([remoteRow]);
+    vi.mocked(supabase.from).mockReturnValue(chain as never);
+    vi.mocked(db.getAllContacts).mockResolvedValue([local]);
+    vi.mocked(db.getSyncBase).mockResolvedValue(toTimestamped(makeContact()));
+
+    await syncAll(userId);
+
+    const saved = vi.mocked(db.saveContact).mock.calls[0][0];
+    expect(saved.firstName).toBe("Moritz");
+    expect(saved.deviceContactId).toBe("device-A");
+    const pushed = chain.upsert.mock.calls[0][0] as Record<string, unknown>;
+    expect(pushed).not.toHaveProperty("device_contact_id");
+  });
+
+  it("keeps the local deviceContactId when a realtime update arrives", async () => {
+    const channel = { on: vi.fn().mockReturnThis(), subscribe: vi.fn().mockReturnThis(), topic: "x" };
+    vi.mocked(supabase.channel).mockReturnValue(channel as never);
+    vi.mocked(db.getContact).mockResolvedValue(makeContact({ deviceContactId: "device-A" }));
+    const onUpdate = vi.fn();
+
+    subscribeToChanges(userId, onUpdate, vi.fn());
+    const handler = channel.on.mock.calls[0][2] as (payload: unknown) => Promise<void>;
+    await handler({
+      eventType: "UPDATE",
+      new: makeRow({ first_name: "Moritz", updated_at: "2024-01-03T00:00:00Z", device_contact_id: "device-B" }),
+    });
+
+    expect(db.saveContact).toHaveBeenCalledWith(
+      expect.objectContaining({ firstName: "Moritz", deviceContactId: "device-A" }),
+    );
+    expect(onUpdate).toHaveBeenCalledWith(expect.objectContaining({ deviceContactId: "device-A" }));
   });
 });
 

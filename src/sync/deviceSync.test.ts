@@ -127,6 +127,8 @@ describe("syncWithDeviceContacts", () => {
     expect(mockContacts.deleteContact).toHaveBeenCalledWith({ contactId: "device-1" });
     expect(mockContacts.createContact).toHaveBeenCalledOnce();
     expect(result[0].deviceContactId).toBe("device-new");
+    // Only the local-only device link changed → no updatedAt bump, so no Supabase push
+    expect(result[0].updatedAt).toBe(nemaContact.updatedAt);
   });
 
   it("is idempotent: a second sync after a write-back does not churn the device id", async () => {

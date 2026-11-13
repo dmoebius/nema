@@ -13,7 +13,44 @@ import {
   deleteSyncBase,
 } from "../db";
 
-// Maps Supabase row (snake_case) to local Contact (camelCase)
+// Fields that are only meaningful on the current device and must never be synced via
+// Supabase. Address-book ids are assigned per device/platform — an id minted on device A
+// is meaningless on device B (see issue #16). They live only in the local IndexedDB.
+const LOCAL_ONLY_FIELDS = ["deviceContactId"] as const satisfies readonly (keyof Contact)[];
+
+// Remove local-only keys from a field-timestamp map so they neither leak to Supabase
+// nor influence the 3-way merge.
+function stripLocalOnlyTimestamps(
+  timestamps: TimestampedContact["fieldTimestamps"] | undefined,
+): TimestampedContact["fieldTimestamps"] {
+  const result = { ...timestamps };
+  for (const field of LOCAL_ONLY_FIELDS) delete result[field];
+  return result;
+}
+
+// Returns the contact without local-only fields (used for the remote-facing sync base).
+function stripLocalOnly(contact: TimestampedContact): TimestampedContact {
+  const result = { ...contact, fieldTimestamps: stripLocalOnlyTimestamps(contact.fieldTimestamps) };
+  for (const field of LOCAL_ONLY_FIELDS) delete result[field];
+  return result;
+}
+
+// Carry the local-only fields of the existing local record over to an incoming
+// (remote or merged) version, so a remote write never wipes this device's link.
+function withLocalOnlyFields<T extends Contact>(incoming: T, local: Contact | undefined): T {
+  const result = { ...incoming };
+  for (const field of LOCAL_ONLY_FIELDS) {
+    if (local?.[field] !== undefined) {
+      result[field] = local[field];
+    } else {
+      delete result[field];
+    }
+  }
+  return result;
+}
+
+// Maps Supabase row (snake_case) to local Contact (camelCase).
+// Local-only fields (deviceContactId) are intentionally not mapped.
 function rowToContact(row: Record<string, unknown>): TimestampedContact {
   return {
     id: row.id as string,
@@ -24,7 +61,6 @@ function rowToContact(row: Record<string, unknown>): TimestampedContact {
     note: row.note as string | undefined,
     avatarUrl: row.avatar_url as string | undefined,
     sponsorId: row.sponsor_id as string | undefined,
-    deviceContactId: row.device_contact_id as string | undefined,
     deletedAt: row.deleted_at as string | undefined,
     phones: (row.phones as Contact["phones"]) ?? [],
     emails: (row.emails as Contact["emails"]) ?? [],
@@ -32,11 +68,12 @@ function rowToContact(row: Record<string, unknown>): TimestampedContact {
     tags: (row.tags as string[]) ?? [],
     createdAt: row.created_at as string,
     updatedAt: row.updated_at as string,
-    fieldTimestamps: (row.field_timestamps as TimestampedContact["fieldTimestamps"]) ?? {},
+    fieldTimestamps: stripLocalOnlyTimestamps(row.field_timestamps as TimestampedContact["fieldTimestamps"]),
   };
 }
 
-// Maps local Contact (camelCase) to Supabase row (snake_case)
+// Maps local Contact (camelCase) to Supabase row (snake_case).
+// Local-only fields (deviceContactId) are intentionally not written.
 function contactToRow(contact: TimestampedContact, userId: string): Record<string, unknown> {
   return {
     id: contact.id,
@@ -48,13 +85,12 @@ function contactToRow(contact: TimestampedContact, userId: string): Record<strin
     note: contact.note ?? null,
     avatar_url: contact.avatarUrl ?? null,
     sponsor_id: contact.sponsorId ?? null,
-    device_contact_id: contact.deviceContactId ?? null,
     deleted_at: contact.deletedAt ?? null,
     phones: contact.phones,
     emails: contact.emails,
     addresses: contact.addresses,
     tags: contact.tags,
-    field_timestamps: contact.fieldTimestamps,
+    field_timestamps: stripLocalOnlyTimestamps(contact.fieldTimestamps),
     updated_at: contact.updatedAt,
   };
 }
@@ -120,8 +156,9 @@ export async function syncAll(userId: string): Promise<void> {
       if (localAll?.deletedAt && localAll.updatedAt >= remote.updatedAt) {
         continue;
       }
-      // Genuinely only on remote (or remote is newer than local soft-delete) → save locally
-      await saveContact(remote);
+      // Genuinely only on remote (or remote is newer than local soft-delete) → save locally,
+      // keeping this device's local-only fields of a soft-deleted local copy.
+      await saveContact(withLocalOnlyFields(remote, localAll));
       await setSyncBase(remote);
       continue;
     }
@@ -130,13 +167,13 @@ export async function syncAll(userId: string): Promise<void> {
       // Only local → push to remote
       const timestamped = toTimestamped(local);
       await pushContact(timestamped, userId);
-      await setSyncBase(timestamped);
+      await setSyncBase(stripLocalOnly(timestamped));
       continue;
     }
 
     if (local && remote) {
-      const base = (await getSyncBase(id)) ?? toTimestamped(remote);
-      const localTimestamped = toTimestamped(local);
+      const base = stripLocalOnly((await getSyncBase(id)) ?? toTimestamped(remote));
+      const localTimestamped = stripLocalOnly(toTimestamped(local));
 
       // Skip if nothing changed
       if (local.updatedAt === remote.updatedAt) {
@@ -145,7 +182,7 @@ export async function syncAll(userId: string): Promise<void> {
       }
 
       const merged = mergeContacts(base, localTimestamped, remote);
-      await saveContact(merged);
+      await saveContact(withLocalOnlyFields(merged, local));
       await pushContact(merged, userId);
       await setSyncBase(merged);
     }
@@ -211,9 +248,10 @@ export function subscribeToChanges(
             // local state that is equal-age or newer (same-millisecond race on fast CI).
             return;
           }
-          await saveContact(contact);
+          const merged = withLocalOnlyFields(contact, local);
+          await saveContact(merged);
           await setSyncBase(contact);
-          onUpdate(contact);
+          onUpdate(merged);
         }
       },
     )
