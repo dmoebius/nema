@@ -36,6 +36,9 @@ export interface Contact {
   avatarUrl?: string;
   tags: string[];
   sponsorId?: string;
+  // Local-only: per-device address-book id, never synced via Supabase (see #16)
+  deviceContactId?: string;
+  deletedAt?: string;
   createdAt: string;
   updatedAt: string;
 }

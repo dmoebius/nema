@@ -17,6 +17,7 @@ nema Web (PC)
 ```
 
 **Sync-Regeln:**
+
 - last-write-wins überall, basierend auf `updated_at` Timestamp
 - Telefonbuch-Sync nur auf Android (`Capacitor.isNativePlatform()`)
 - TB gelöscht → nema löscht → Supabase löscht → PC sieht's weg
@@ -29,7 +30,7 @@ nema Web (PC)
 
 ## Phase 0 — Baseline ✅
 
-- [x] PR #5 reviewen und mergen (Dirk)
+- [x] PR #5 reviewen und mergen
 - [x] dev → main mergen
 - [x] Sauberer Stand auf main als Ausgangspunkt
 
@@ -45,7 +46,7 @@ Ziel: APK bauen, auf echtem Gerät testen — noch **ohne** Telefonbuch-Zugriff.
 - [x] GitHub Actions: build-deploy.yml (alle Branches), Composite Actions für E2E + Android
 - [x] GitHub Releases: APK direkt downloadbar (preview für dev, release für main)
 - [x] Forest Green N-Icon für PWA + Android (alle Dichten, adaptive + splash)
-- [x] Dirk testet APK auf echtem Gerät ✅
+- [x] Entwickler testet APK auf echtem Gerät ✅
 
 ## Phase 2 — Datenmodell erweitern
 
@@ -70,4 +71,4 @@ Ziel: APK bauen, auf echtem Gerät testen — noch **ohne** Telefonbuch-Zugriff.
 
 ---
 
-*Erstellt: 2026-04-03 — Planung im #nema Discord-Channel*
+_Erstellt: 2026-04-03 — Planung im #nema Discord-Channel_
